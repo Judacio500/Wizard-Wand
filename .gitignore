@@ -3,3 +3,8 @@
 front/front_wand/
 __pycache__/
 .ipynb_checkpoints/
+
+.venv/
+ml_training/modelos/
+firmware_esp32/include/modelo_cnn.h
+firmware_esp32/include/model_check.h

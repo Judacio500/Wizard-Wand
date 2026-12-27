@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Wizard Wand AR</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { background: #101522; color: #e7edf7; font-family: system-ui, sans-serif; margin: 0; }
+        main { max-width: 1100px; padding: 24px; margin: auto; }
+        header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        .status { border: 1px solid #53617c; padding: 8px 12px; border-radius: 20px; font-size: 12px; }
+        .hero { text-align: center; background: linear-gradient(135deg, #182235, #262040);
+                border: 1px solid #53617c; border-radius: 15px; padding: 35px 15px; margin: 20px 0; }
+        #spellName { color: #f0ce83; font-size: clamp(28px, 5vw, 48px); margin: 15px 0; }
+        .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+        .metric { background: #192235; border-radius: 10px; padding: 18px; }
+        .metric small { color: #a0afc5; }
+        .value { font-size: 27px; font-weight: bold; margin-top: 8px; }
+        .bar { height: 8px; background: #101522; border-radius: 10px; overflow: hidden; margin-top: 10px; }
+        #confidenceBar { background: #36b49a; height: 100%; width: 0%; transition: width .25s; }
+        #buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+        button { background: #192235; color: #e7edf7; border: 1px solid #53617c;
+                 border-radius: 7px; padding: 12px; cursor: pointer; }
+        button:hover { border-color: #f0ce83; }
+        .event { padding: 10px; border-bottom: 1px solid #354057; }
+        #connection { font-size: 12px; color: #a0afc5; }
+    </style>
+</head>
+<body>
+<main>
+    <header><h2>Wizard Wand AR</h2><span class="status" id="estado">REPOSO</span></header>
+    <p id="connection">Conectando con FastAPI...</p>
+    <section class="hero">
+        <small id="spellId">ESPERANDO HECHIZO</small>
+        <h1 id="spellName">En espera...</h1>
+        <p id="spellOrigin">Ejecuta un hechizo con la varita</p>
+    </section>
+    <section class="metrics">
+        <div class="metric"><small>Confianza</small><div class="value" id="confidence">--</div>
+            <div class="bar"><div id="confidenceBar"></div></div></div>
+        <div class="metric"><small>Latencia de inferencia</small><div class="value" id="latency">--</div></div>
+        <div class="metric"><small>Aceleración máxima</small><div class="value" id="accel">--</div></div>
+        <div class="metric"><small>Velocidad angular máxima</small><div class="value" id="gyro">--</div></div>
+    </section>
+    <h3>Simulador de hechizos</h3><section id="buttons"></section>
+    <h3>Historial de eventos: <span id="count">0</span></h3><section id="history"></section>
+</main>
+<script>
+    const el = id => document.getElementById(id);
+    function mostrarEvento(evento) {
+        el("spellName").textContent = evento.nombre;
+        el("spellId").textContent = `ID BLE: ${evento.id} · CLASE ML: ${evento.id - 1}`;
+        el("spellOrigin").textContent = evento.origen.toUpperCase() + " · " + evento.timestamp;
+        el("confidence").textContent = evento.confianza.toFixed(1) + "%";
+        el("confidenceBar").style.width = evento.confianza + "%";
+        el("latency").textContent = evento.latencia_ms.toFixed(3) + " ms";
+        el("accel").textContent = evento.acel_max_g.toFixed(3) + " g";
+        el("gyro").textContent = evento.omega_max_rad_s.toFixed(3) + " rad/s";
+    }
+    function mostrarHistorial(eventos) {
+        const history = el("history");
+        history.replaceChildren();
+        for (const evento of eventos) {
+            const row = document.createElement("div");
+            row.className = "event";
+            row.textContent = `#${evento.numero} | ${evento.timestamp} | ${evento.nombre} | ID ${evento.id} | ${evento.origen}`;
+            history.appendChild(row);
+        }
+    }
+    let consultando = false;
+    async function actualizar() {
+        if (consultando) return;
+        consultando = true;
+        try {
+            const res = await fetch("/api/ultimo");
+            if (!res.ok) throw new Error(res.status);
+            const data = await res.json();
+            el("connection").textContent = "FastAPI disponible";
+            el("estado").textContent = data.estado;
+            el("count").textContent = data.contador;
+            if (data.ultimo) mostrarEvento(data.ultimo);
+            mostrarHistorial(data.historial);
+        } catch (error) {
+            el("connection").textContent = "Servidor no disponible";
+        } finally {
+            consultando = false;
+        }
+    }
+    async function simular(id) {
+        try {
+            const res = await fetch("/hechizo", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: id, confianza: 100, latencia_ms: 0,
+                    acel_max_g: 0, omega_max_rad_s: 0, origen: "simulacion" })
+            });
+            if (!res.ok) throw new Error(res.status);
+            await actualizar();
+        } catch (error) { console.error(error); }
+    }
+    async function crearBotones() {
+        const res = await fetch("/api/hechizos");
+        const hechizos = await res.json();
+        for (const hechizo of hechizos) {
+            const button = document.createElement("button");
+            button.textContent = `${hechizo.id}. ${hechizo.nombre}`;
+            button.onclick = () => simular(hechizo.id);
+            el("buttons").appendChild(button);
+        }
+    }
+    crearBotones().catch(console.error);
+    actualizar();
+    setInterval(actualizar, 250);
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.pio/
+.vscode/
+front/front_wand/
+__pycache__/
+.ipynb_checkpoints/
